@@ -14,13 +14,41 @@ export default {
       });
     }
 
+    if (!request.headers.get("content-type")?.includes("application/json")) {
+      return new Response("JSON required", {
+        status: 415
+      });
+    }
+
     if (!env.GROQ_API_KEY) {
-      return new Response("Server is not configured", {
+      return new Response("Server not configured", {
         status: 503
       });
     }
 
-    const body = await request.text();
+    const raw = await request.text();
+
+    if (raw.length > 20000) {
+      return new Response("Request too large", {
+        status: 413
+      });
+    }
+
+    let body;
+
+    try {
+      body = JSON.parse(raw);
+    } catch {
+      return new Response("Invalid JSON", {
+        status: 400
+      });
+    }
+
+    if (!Array.isArray(body.messages) || body.messages.length > 30) {
+      return new Response("Invalid messages", {
+        status: 400
+      });
+    }
 
     const response = await fetch(
       "https://api.groq.com/openai/v1/chat/completions",
@@ -30,7 +58,7 @@ export default {
           "Authorization": `Bearer ${env.GROQ_API_KEY}`,
           "Content-Type": "application/json"
         },
-        body
+        body: JSON.stringify(body)
       }
     );
 
